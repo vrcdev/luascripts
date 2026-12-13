@@ -55,6 +55,12 @@ local SA = { on = false, cone = 90, range = 2500, target = nil, prevAng = 0 }
 _G.sa = SA
 
 -- ===== target scan (replicated bodies, predicted point w/ engine bullet speed) =====
+-- vischeck params: ignore characters + own body; any geometry hit = occluded
+local vcParams = RaycastParams.new()
+vcParams.FilterType = Enum.RaycastFilterType.Exclude
+vcParams.FilterDescendantsInstances = { workspace.Characters, workspace.Ignore }
+vcParams.IgnoreWater = true
+
 local function scanTarget(from, dir)
 	local best, bScore
 	for _, e in pairs(RI._content or {}) do
@@ -73,8 +79,10 @@ local function scanTarget(from, dir)
 						local t = dist / (AI.currentBulletSpeed or 3000)
 						local vel = e._velocity or rp.AssemblyLinearVelocity or Vector3.zero
 						local pred = rp.Position + vel * t
-						local score = ang + dist / 2000
-						if not bScore or score < bScore then bScore = score; best = { e = e, pred = pred, ang = ang } end
+						if not (F.VC and workspace:Raycast(from, pred - from, vcParams)) then
+							local score = ang + dist / 2000
+							if not bScore or score < bScore then bScore = score; best = { e = e, pred = pred, ang = ang } end
+						end
 					end
 				end
 			end
@@ -260,6 +268,7 @@ local SL = TC:Section("silent aim", "Left")
 SL:Toggle({ Title = "silent aim", Flag = "SA" }):Keybind({ Title = "Silent", Flag = "SAB", Key = Enum.KeyCode.C, StateType = "Toggle" })
 SL:Slider({ Title = "cone", Flag = "SACone", Symbol = "d", Default = 90, Min = 5, Max = 180, Decimals = 1 })
 SL:Slider({ Title = "range", Flag = "SARange", Symbol = "", Default = 2500, Min = 200, Max = 5000, Decimals = 1 })
+SL:Toggle({ Title = "vischeck", Flag = "VC" })
 local MD = TC:Section("mods", "Left")
 MD:Toggle({ Title = "no recoil", Flag = "NR" })
 MD:Toggle({ Title = "engine aimbot (locks)", Flag = "AIB" })
