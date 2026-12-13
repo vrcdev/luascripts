@@ -1,21 +1,36 @@
--- UGC cheat + Abyss UI | silent aim, engine mods, AC probes
--- RightShift = menu. All toggles/keys rebindable in-menu.
+-- UGC cheat + Abyss UI | silent aim, engine mods, AC probes, rapid fire, configs
+-- RightShift = menu. Del/End = unload. Auto-cleans stale instances on inject.
 
 -- shims for synapse-era api the lib expects
 if not syn then syn = {} end
 syn.protect_gui = syn.protect_gui or function() end
 iswindowactive = iswindowactive or function() return true end
 
+-- ===== kill previous generations (gc-disarm stale tables, destruct libs, wipe drawings) =====
+for _, t in ipairs(getgc(true)) do
+	if type(t) == "table" then
+		if rawget(t, "prevAng") ~= nil and rawget(t, "cone") and rawget(t, "on") ~= nil then
+			t.on = false; t.target = nil
+		end
+		if rawget(t, "WindowVisible") ~= nil and rawget(t, "Drawings") and rawget(t, "SelfDestruct") then
+			pcall(function() t.SelfDestruct() end)
+		end
+	end
+end
+pcall(function() _G.ugcConn:Disconnect() end)
+pcall(function() game:GetService("RunService"):UnbindRenderStep("devin_cursor") end)
+pcall(cleardrawcache)
+
 -- ===== library =====
 local SRC = game:HttpGet("https://raw.githubusercontent.com/Eazvy/UILibs/main/Librarys/Abyss/Example")
 local cuti = SRC:find("-- // Docs")
-pcall(function() _G.ugcLib.SelfDestruct() end)
 local Library = loadstring(SRC:sub(1, cuti - 1) .. "\nreturn Library\n")()
 _G.ugcLib = Library
 
 -- ===== engine modules =====
 local plr = game:GetService("Players").LocalPlayer
 local cam = workspace.CurrentCamera
+local HttpS = game:GetService("HttpService")
 local RS = game:GetService("ReplicatedStorage")
 local Remote = RS.Network.RemoteEvent
 local Unrel = RS.Network.UnreliableRemoteEvent
@@ -30,6 +45,7 @@ local TI = req("TeamsInterfaceClient")
 local HDI = req("HitDetectionInterface")
 local RI = req("ReplicationInterface")
 local CamI = req("CameraInterface")
+local WI = req("WeaponInterface")
 
 local F = Library.Flags
 local SA = { on = false, cone = 90, range = 2500, target = nil, prevAng = 0 }
@@ -88,6 +104,39 @@ HDI.playerHitCheck = function(u8, p18)
 	return origPHC(u8, p18)
 end
 
+-- ===== config save/load (fixed version of lib's buggy impl) =====
+local function cfgPath(slot)
+	return "Abyss/Configs/" .. tostring(game.PlaceId) .. "/ugc_" .. tostring(slot) .. ".json"
+end
+local function cfgSave(slot)
+	local out = {}
+	for k, v in pairs(F) do
+		local tv = typeof(v)
+		if tv == "boolean" or tv == "number" or tv == "string" then out[k] = v end
+	end
+	writefile(cfgPath(slot), HttpS:JSONEncode(out))
+	return true
+end
+local function cfgLoad(slot)
+	local p = cfgPath(slot)
+	if not isfile(p) then return false end
+	local ok, t = pcall(function() return HttpS:JSONDecode(readfile(p)) end)
+	if not ok or type(t) ~= "table" then return false end
+	for k, v in pairs(t) do
+		local it = Library.Items[k]
+		local done = false
+		if it then
+			if it.TypeOf == "Keybind" then
+				if rawget(it, "State") ~= nil then it.State = v; done = true end
+			elseif it.Set then
+				done = pcall(function() it:Set(v) end)
+			end
+		end
+		if not done then F[k] = v end
+	end
+	return true
+end
+
 -- ===== AC probes =====
 local ac = {}
 _G.ac = ac
@@ -136,6 +185,8 @@ MD:Toggle({ Title = "no recoil + spread", Flag = "NR" })
 MD:Toggle({ Title = "engine aimbot (locks)", Flag = "AIB" })
 MD:Toggle({ Title = "bigger hitboxes", Flag = "HB" })
 MD:Toggle({ Title = "bullet paths", Flag = "BP" })
+MD:Toggle({ Title = "rapid fire", Flag = "RFA" })
+MD:Slider({ Title = "fire rate mult", Flag = "RFRate", Symbol = "x", Default = 5, Min = 1, Max = 20, Decimals = 1 })
 local VS = TC:Section("visual", "Right")
 VS:Toggle({ Title = "esp wallhack", Flag = "ESP" }):Keybind({ Title = "ESP", Flag = "ESPB", Key = Enum.KeyCode.V, StateType = "Toggle" })
 VS:Toggle({ Title = "players only", Flag = "ESPPO" })
@@ -157,25 +208,49 @@ PA:Keybind({ Title = "teleport +300y", Flag = "PK6", Key = Enum.KeyCode.J, State
 	local rp = ch and (ch:FindFirstChild("RootPart") or ch:FindFirstChild("HumanoidRootPart"))
 	if rp then ac.tp(rp.Position.X, rp.Position.Y + 300, rp.Position.Z) end
 end })
+local PC = TP:Section("config", "Right")
+PC:Dropdown({ Title = "slot", Flag = "CFG", List = { "1", "2", "3" }, Default = "1" })
+PC:Keybind({ Title = "save", Flag = "CFGS", Key = Enum.KeyCode.H, StateType = "Toggle", Callback = function()
+	cfgSave(F.CFG or "1")
+	Window.SendNotification("Normal", "config saved slot " .. tostring(F.CFG or "1"), 2)
+end })
+PC:Keybind({ Title = "load", Flag = "CFGL", Key = Enum.KeyCode.G, StateType = "Toggle", Callback = function()
+	Window.SendNotification("Normal", cfgLoad(F.CFG or "1") and "config loaded" or "no saved config", 2)
+end })
+PC:Toggle({ Title = "autosave on unload", Flag = "CFGA" })
+PC:Toggle({ Title = "autoload on inject", Flag = "CFGI" })
+
 local syncConn
+local rfCache = {}
 local function doUnload()
 	SA.on = false
 	HDI.playerHitCheck = origPHC
 	if AI then AI.setActive(false) AI.locked = false AI.keyDown = false end
 	if MS then MS.esp.state = false MS.esp.event:Fire() MS.hitbox.state = false MS.showBullets.state = false end
+	for fa, d in pairs(rfCache) do pcall(function() fa._fireDelay = d end) end
 	pcall(function() if fovCircle then fovCircle:Remove() end end)
 	pcall(function() if syncConn then syncConn:Disconnect() end end)
 	pcall(function() game:GetService("RunService"):UnbindRenderStep("devin_cursor") end)
 	pcall(function() game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.Default end)
+	if F.CFGA then pcall(function() cfgSave(F.CFG or "1") end) end
 	pcall(function() Library.SelfDestruct() end)
 end
-local PU = TP:Section("panic", "Left")
+local PU = TP:Section("panic", "Right")
 PU:Keybind({ Title = "UNLOAD (del)", Flag = "PKU", Key = Enum.KeyCode.Delete, StateType = "Toggle", Callback = doUnload })
 PU:Keybind({ Title = "UNLOAD (end)", Flag = "PKU2", Key = Enum.KeyCode.End, StateType = "Toggle", Callback = doUnload })
 
 Window.ToggleAnime(false)
 Window:SwitchTab(TC)
 Window.SendNotification("Normal", "loaded — RightShift for menu", 4)
+
+-- autoload last config (reads raw file, doesn't need the toggle flag set first)
+pcall(function()
+	local p = cfgPath("1")
+	if isfile(p) then
+		local t = HttpS:JSONDecode(readfile(p))
+		if t.CFGI then cfgLoad("1") Window.SendNotification("Normal", "autoloaded config 1", 2) end
+	end
+end)
 
 -- fov circle
 fovCircle = Drawing.new("Circle")
@@ -198,6 +273,7 @@ end)
 
 -- ===== flag sync + target scan =====
 syncConn = game:GetService("RunService").RenderStepped:Connect(function()
+	_G.ugcConn = syncConn
 	SA.on = F.SA and F.SAB or false
 	SA.cone = F.SACone or 90
 	SA.range = F.SARange or 2500
@@ -214,6 +290,20 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 	end
 	if F.NR and AI then AI.locked = true end
 	if AI and F.AIB ~= nil then AI.keyDown = F.AIB end
+	-- rapid fire: shrink fireDelay, keep nextFireTime in the past
+	if WI then
+		local ok, fa = pcall(function() return WI.getFirearmObject() end)
+		if ok and fa and fa._fireDelay then
+			if F.RFA then
+				if not rfCache[fa] then rfCache[fa] = fa._fireDelay end
+				fa._fireDelay = math.max(0.005, (rfCache[fa] or 0.1) / math.max(1, F.RFRate or 5))
+				fa._nextFireTime = 0
+			elseif rfCache[fa] then
+				fa._fireDelay = rfCache[fa]
+				rfCache[fa] = nil
+			end
+		end
+	end
 	if MS then
 		MS.hitbox.state = F.HB == true
 		MS.showBullets.state = F.BP == true
