@@ -43,7 +43,7 @@ for _, t in ipairs(getgc(true)) do
 		if not AC and rawget(t, "NAMES") and rawget(t, "has") then AC = t end
 		if not TI and rawget(t, "isPlayerFriendly") then TI = t end
 		if not HDI and rawget(t, "playerHitCheck") then HDI = t end
-		if not RI and rawget(t, "operateOnAllEntries") and rawget(t, "_content") then RI = t end
+		if not RI and type(rawget(t, "_content")) == "table" and type(t.operateOnAllEntries) == "function" then RI = t end
 		if not CamI and rawget(t, "getCameraObject") then CamI = t end
 		if not WI and rawget(t, "getFirearmObject") and rawget(t, "isSwitching") then WI = t end
 	end
