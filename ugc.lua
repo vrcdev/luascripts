@@ -286,11 +286,16 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 		fovCircle.Position = Vector2.new(vp.X / 2, vp.Y / 2)
 		fovCircle.Color = typeof(F.FOVC) == "Color3" and F.FOVC or Color3.new(1, 1, 1)
 	end
-	if F.NR and AI then AI.locked = true end
-	if AI and F.AIB ~= nil then AI.keyDown = F.AIB end
+	if AI then
+		if F.NR and not AI.locked then AI.locked = true end
+		local kb = F.AIB == true
+		if AI.keyDown ~= kb then AI.keyDown = kb end
+	end
 	if MS then
-		MS.hitbox.state = F.HB == true
-		MS.showBullets.state = F.BP == true
+		local hb = F.HB == true
+		if MS.hitbox.state ~= hb then MS.hitbox.state = hb end
+		local bp = F.BP == true
+		if MS.showBullets.state ~= bp then MS.showBullets.state = bp end
 		if MS.esp.state ~= (F.ESP and F.ESPB or false) or MS.esp.playersOnly ~= (F.ESPPO or false) then
 			MS.esp.state = (F.ESP and F.ESPB) or false
 			MS.esp.playersOnly = F.ESPPO or false
