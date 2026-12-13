@@ -43,7 +43,7 @@ for _, t in ipairs(getgc(true)) do
 		if not AC and rawget(t, "NAMES") and rawget(t, "has") then AC = t end
 		if not TI and rawget(t, "isPlayerFriendly") then TI = t end
 		if not HDI and rawget(t, "playerHitCheck") then HDI = t end
-		if not RI and rawget(t, "operateOnAllEntries") then RI = t end
+		if not RI and rawget(t, "operateOnAllEntries") and rawget(t, "_content") then RI = t end
 		if not CamI and rawget(t, "getCameraObject") then CamI = t end
 		if not WI and rawget(t, "getFirearmObject") and rawget(t, "isSwitching") then WI = t end
 	end
@@ -57,24 +57,28 @@ _G.sa = SA
 -- ===== target scan (replicated bodies, predicted point w/ engine bullet speed) =====
 local function scanTarget(from, dir)
 	local best, bScore
-	RI.operateOnAllEntries(RI, function(e)
+	for _, e in pairs(RI._content or {}) do
 		local tpo = e._thirdPersonObject
 		local rp = tpo and tpo.rootPart
-		if not (rp and rp.Parent) then return end
-		if e._loadTest or (e._health and e._health <= 0) or e._ghost then return end
-		local ok, friendly = pcall(function() return TI.isPlayerFriendly(e._player) end)
-		if ok and friendly then return end
-		local d = rp.Position - from
-		local dist = d.Magnitude
-		if dist < 1 or dist > SA.range then return end
-		local ang = math.deg(math.acos(math.clamp(d.Unit:Dot(dir), -1, 1)))
-		if ang > SA.cone then return end
-		local t = dist / (AI.currentBulletSpeed or 3000)
-		local vel = e._velocity or rp.AssemblyLinearVelocity or Vector3.zero
-		local pred = rp.Position + vel * t
-		local score = ang + dist / 2000
-		if not bScore or score < bScore then bScore = score; best = { e = e, pred = pred, ang = ang } end
-	end)
+		if rp and rp.Parent
+			and not e._loadTest and not (e._health and e._health <= 0) and not e._ghost then
+			local ok, friendly = pcall(function() return TI.isPlayerFriendly(e._player) end)
+			if not (ok and friendly) then
+				local d = rp.Position - from
+				local dist = d.Magnitude
+				if dist >= 1 and dist <= SA.range then
+					local ang = math.deg(math.acos(math.clamp(d.Unit:Dot(dir), -1, 1)))
+					if ang <= SA.cone then
+						local t = dist / (AI.currentBulletSpeed or 3000)
+						local vel = e._velocity or rp.AssemblyLinearVelocity or Vector3.zero
+						local pred = rp.Position + vel * t
+						local score = ang + dist / 2000
+						if not bScore or score < bScore then bScore = score; best = { e = e, pred = pred, ang = ang } end
+					end
+				end
+			end
+		end
+	end
 	return best
 end
 
@@ -259,17 +263,6 @@ local PB = TP:Section("hit validation", "Left")
 PB:Keybind({ Title = "spoof headshot", Flag = "PK1", Key = Enum.KeyCode.Z, StateType = "Toggle", Callback = function() ac.hitspoof() Window.SendNotification("Normal", "spoofed headshot sent", 2) end })
 PB:Keybind({ Title = "hit spam x10", Flag = "PK2", Key = Enum.KeyCode.X, StateType = "Toggle", Callback = function() ac.hitspam(10) end })
 PB:Keybind({ Title = "fake repShoot", Flag = "PK3", Key = Enum.KeyCode.B, StateType = "Toggle", Callback = function() ac.shootspoof() end })
-local PA = TP:Section("admin trust", "Left")
-PA:Keybind({ Title = "grant oneShotKills", Flag = "PK4", Key = Enum.KeyCode.N, StateType = "Toggle", Callback = function()
-	ac.cheat("oneShotKills")
-	task.delay(0.6, function() Window.SendNotification("Normal", ac.granted():find("oneShotKills=true") and "GRANTED (AC broken)" or "rejected", 3) end)
-end })
-PA:Keybind({ Title = "god mode", Flag = "PK5", Key = Enum.KeyCode.M, StateType = "Toggle", Callback = function(s) ac.god(s) end })
-PA:Keybind({ Title = "teleport +300y", Flag = "PK6", Key = Enum.KeyCode.J, StateType = "Toggle", Callback = function()
-	local ch = plr.Character or workspace.Ignore:FindFirstChild(plr.Name)
-	local rp = ch and (ch:FindFirstChild("RootPart") or ch:FindFirstChild("HumanoidRootPart"))
-	if rp then ac.tp(rp.Position.X, rp.Position.Y + 300, rp.Position.Z) end
-end })
 local PC = TP:Section("config", "Right")
 PC:Dropdown({ Title = "slot", Flag = "CFG", List = { "1", "2", "3" }, Default = "1" })
 PC:Keybind({ Title = "save", Flag = "CFGS", Key = Enum.KeyCode.H, StateType = "Toggle", Callback = function()
@@ -369,35 +362,37 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 	if espOn and RI then
 		local vp2 = cam.ViewportSize
 		local pps = (vp2.Y / 2) / math.tan(math.rad(cam.FieldOfView / 2))
-		RI.operateOnAllEntries(RI, function(e)
+		for _, e in pairs(RI._content or {}) do
 			local tpo = e._thirdPersonObject
 			local rp = tpo and tpo.rootPart
-			if not (rp and rp.Parent) then return end
-			if e._loadTest or (e._health and e._health <= 0) or e._ghost then return end
-			if F.ESPPO and not e._player then return end
-			local sp, vis = cam:WorldToViewportPoint(rp.Position)
-			if not vis or sp.Z < 1 then return end
-			ei = ei + 1
-			local d = espObj(ei)
-			local dist = sp.Z
-			local h = math.clamp(4.8 * pps / dist, 10, vp2.Y * 0.9)
-			local w = h * 0.55
-			local okf, fr = pcall(function() return TI and TI.isPlayerFriendly(e._player) end)
-			local friendly = okf and fr == true
-			local col = friendly and Color3.fromRGB(80, 220, 80) or Color3.fromRGB(230, 60, 60)
-			d.box.Size = Vector2.new(w, h)
-			d.box.Position = Vector2.new(sp.X - w / 2, sp.Y - h / 2)
-			d.box.Color = col; d.box.Visible = true
-			local nm = (e._player and e._player.Name) or (tpo.name or "bot")
-			d.name.Text = nm .. " [" .. math.floor(dist) .. "]"
-			d.name.Position = Vector2.new(sp.X, sp.Y - h / 2 - 14)
-			d.name.Color = col; d.name.Visible = true
-			local hp = math.clamp((e._health or 100) / 100, 0, 1)
-			d.hpBg.Size = Vector2.new(3, h); d.hpBg.Position = Vector2.new(sp.X - w / 2 - 5, sp.Y - h / 2)
-			d.hpBg.Visible = true
-			d.hp.Size = Vector2.new(3, h * hp); d.hp.Position = Vector2.new(sp.X - w / 2 - 5, sp.Y + h / 2 - h * hp)
-			d.hp.Color = Color3.fromRGB(255 - 200 * hp, 60 + 160 * hp, 40); d.hp.Visible = true
-		end)
+			if rp and rp.Parent
+				and not e._loadTest and not (e._health and e._health <= 0) and not e._ghost
+				and not (F.ESPPO and not e._player) then
+				local sp, vis = cam:WorldToViewportPoint(rp.Position)
+				if vis and sp.Z >= 1 then
+					ei = ei + 1
+					local d = espObj(ei)
+					local dist = sp.Z
+					local h = math.clamp(4.8 * pps / dist, 10, vp2.Y * 0.9)
+					local w = h * 0.55
+					local okf, fr = pcall(function() return TI and TI.isPlayerFriendly(e._player) end)
+					local friendly = okf and fr == true
+					local col = friendly and Color3.fromRGB(80, 220, 80) or Color3.fromRGB(230, 60, 60)
+					d.box.Size = Vector2.new(w, h)
+					d.box.Position = Vector2.new(sp.X - w / 2, sp.Y - h / 2)
+					d.box.Color = col; d.box.Visible = true
+					local nm = (e._player and e._player.Name) or (tpo.name or "bot")
+					d.name.Text = nm .. " [" .. math.floor(dist) .. "]"
+					d.name.Position = Vector2.new(sp.X, sp.Y - h / 2 - 14)
+					d.name.Color = col; d.name.Visible = true
+					local hp = math.clamp((e._health or 100) / 100, 0, 1)
+					d.hpBg.Size = Vector2.new(3, h); d.hpBg.Position = Vector2.new(sp.X - w / 2 - 5, sp.Y - h / 2)
+					d.hpBg.Visible = true
+					d.hp.Size = Vector2.new(3, h * hp); d.hp.Position = Vector2.new(sp.X - w / 2 - 5, sp.Y + h / 2 - h * hp)
+					d.hp.Color = Color3.fromRGB(255 - 200 * hp, 60 + 160 * hp, 40); d.hp.Visible = true
+				end
+			end
+		end
 	end
 	espHideFrom(ei + 1)
 	if MS then
