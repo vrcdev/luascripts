@@ -61,7 +61,8 @@ local function scanTarget(from, dir)
 		local tpo = e._thirdPersonObject
 		local rp = tpo and tpo.rootPart
 		if rp and rp.Parent
-			and not e._loadTest and not (e._health and e._health <= 0) and not e._ghost then
+			and not e._loadTest and not (e._health and e._health <= 0) and not e._ghost
+			and not tpo.localClient and e._player ~= plr then
 			local ok, friendly = pcall(function() return TI.isPlayerFriendly(e._player) end)
 			if not (ok and friendly) then
 				local d = rp.Position - from
@@ -367,6 +368,7 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 			local rp = tpo and tpo.rootPart
 			if rp and rp.Parent
 				and not e._loadTest and not (e._health and e._health <= 0) and not e._ghost
+				and not tpo.localClient and e._player ~= plr
 				and not (F.ESPPO and not e._player) then
 				local sp, vis = cam:WorldToViewportPoint(rp.Position)
 				if vis and sp.Z >= 1 then
@@ -381,7 +383,7 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 					d.box.Size = Vector2.new(w, h)
 					d.box.Position = Vector2.new(sp.X - w / 2, sp.Y - h / 2)
 					d.box.Color = col; d.box.Visible = true
-					local nm = (e._player and e._player.Name) or (tpo.name or "bot")
+					local nm = (e._player and e._player.Name) or (tpo.characterModel and tpo.characterModel.Name) or "bot"
 					d.name.Text = nm .. " [" .. math.floor(dist) .. "]"
 					d.name.Position = Vector2.new(sp.X, sp.Y - h / 2 - 14)
 					d.name.Color = col; d.name.Visible = true
