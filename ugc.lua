@@ -1,4 +1,4 @@
--- UGC cheat + Abyss UI | silent aim, engine mods, AC probes, rapid fire, configs
+-- UGC cheat + Abyss UI | silent aim, engine mods, AC probes, configs
 -- RightShift = menu. Del/End = unload. Auto-cleans stale instances on inject.
 
 -- shims for synapse-era api the lib expects
@@ -45,7 +45,6 @@ local TI = req("TeamsInterfaceClient")
 local HDI = req("HitDetectionInterface")
 local RI = req("ReplicationInterface")
 local CamI = req("CameraInterface")
-local WI = req("WeaponInterface")
 
 local F = Library.Flags
 local SA = { on = false, cone = 90, range = 2500, target = nil, prevAng = 0 }
@@ -185,8 +184,6 @@ MD:Toggle({ Title = "no recoil + spread", Flag = "NR" })
 MD:Toggle({ Title = "engine aimbot (locks)", Flag = "AIB" })
 MD:Toggle({ Title = "bigger hitboxes", Flag = "HB" })
 MD:Toggle({ Title = "bullet paths", Flag = "BP" })
-MD:Toggle({ Title = "rapid fire", Flag = "RFA" })
-MD:Slider({ Title = "fire rate mult", Flag = "RFRate", Symbol = "x", Default = 5, Min = 1, Max = 20, Decimals = 1 })
 local VS = TC:Section("visual", "Right")
 VS:Toggle({ Title = "esp wallhack", Flag = "ESP" }):Keybind({ Title = "ESP", Flag = "ESPB", Key = Enum.KeyCode.V, StateType = "Toggle" })
 VS:Toggle({ Title = "players only", Flag = "ESPPO" })
@@ -221,13 +218,11 @@ PC:Toggle({ Title = "autosave on unload", Flag = "CFGA" })
 PC:Toggle({ Title = "autoload on inject", Flag = "CFGI" })
 
 local syncConn
-local rfCache = {}
 local function doUnload()
 	SA.on = false
 	HDI.playerHitCheck = origPHC
 	if AI then AI.setActive(false) AI.locked = false AI.keyDown = false end
 	if MS then MS.esp.state = false MS.esp.event:Fire() MS.hitbox.state = false MS.showBullets.state = false end
-	for fa, d in pairs(rfCache) do pcall(function() fa._fireDelay = d end) end
 	pcall(function() if fovCircle then fovCircle:Remove() end end)
 	pcall(function() if syncConn then syncConn:Disconnect() end end)
 	pcall(function() game:GetService("RunService"):UnbindFromRenderStep("devin_cursor") end)
@@ -290,20 +285,6 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 	end
 	if F.NR and AI then AI.locked = true end
 	if AI and F.AIB ~= nil then AI.keyDown = F.AIB end
-	-- rapid fire: shrink fireDelay, keep nextFireTime in the past
-	if WI then
-		local ok, fa = pcall(function() return WI.getFirearmObject() end)
-		if ok and fa and fa._fireDelay then
-			if F.RFA then
-				if not rfCache[fa] then rfCache[fa] = fa._fireDelay end
-				fa._fireDelay = math.max(0.005, (rfCache[fa] or 0.1) / math.max(1, F.RFRate or 5))
-				fa._nextFireTime = 0
-			elseif rfCache[fa] then
-				fa._fireDelay = rfCache[fa]
-				rfCache[fa] = nil
-			end
-		end
-	end
 	if MS then
 		MS.hitbox.state = F.HB == true
 		MS.showBullets.state = F.BP == true
