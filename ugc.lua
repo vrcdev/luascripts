@@ -56,7 +56,7 @@ _G.sa = SA
 -- ===== target scan (replicated bodies, predicted point w/ engine bullet speed) =====
 local function scanTarget(from, dir)
 	local best, bScore
-	RI.operateOnAllEntries(function(e)
+	RI.operateOnAllEntries(RI, function(e)
 		local tpo = e._thirdPersonObject
 		local rp = tpo and tpo.rootPart
 		if not (rp and rp.Parent) then return end
