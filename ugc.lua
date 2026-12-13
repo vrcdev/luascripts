@@ -35,7 +35,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Remote = RS.Network.RemoteEvent
 local Unrel = RS.Network.UnreliableRemoteEvent
 -- resolve engine module tables via GC field signatures (no require -> no module-access telemetry)
-local MS, AI, AC, TI, HDI, RI, CamI
+local MS, AI, AC, TI, HDI, RI, CamI, WI
 for _, t in ipairs(getgc(true)) do
 	if type(t) == "table" then
 		if not MS and type(rawget(t, "esp")) == "table" and rawget(t, "hitbox") and rawget(t, "showBullets") then MS = t end
@@ -45,9 +45,10 @@ for _, t in ipairs(getgc(true)) do
 		if not HDI and rawget(t, "playerHitCheck") then HDI = t end
 		if not RI and rawget(t, "operateOnAllEntries") then RI = t end
 		if not CamI and rawget(t, "getCameraObject") then CamI = t end
+		if not WI and rawget(t, "getFirearmObject") and rawget(t, "isSwitching") then WI = t end
 	end
 end
-print("[devin] modules:", tostring(MS ~= nil), tostring(AI ~= nil), tostring(AC ~= nil), tostring(TI ~= nil), tostring(HDI ~= nil), tostring(RI ~= nil), tostring(CamI ~= nil))
+print("[devin] modules:", tostring(MS ~= nil), tostring(AI ~= nil), tostring(AC ~= nil), tostring(TI ~= nil), tostring(HDI ~= nil), tostring(RI ~= nil), tostring(CamI ~= nil), tostring(WI ~= nil))
 
 local F = Library.Flags
 local SA = { on = false, cone = 90, range = 2500, target = nil, prevAng = 0 }
@@ -104,6 +105,36 @@ HDI.playerHitCheck = function(u8, p18)
 		end
 	end
 	return origPHC(u8, p18)
+end
+
+-- ===== no recoil (zero _data.recoil per firearm, keeps spread since locked stays false) =====
+local function zeroRecoilData(rec)
+	local z = {}
+	for k, v in pairs(rec) do
+		local tv = typeof(v)
+		if tv == "Vector3" then z[k] = Vector3.zero
+		elseif tv == "CFrame" then z[k] = CFrame.new()
+		elseif tv == "number" then z[k] = 0
+		else z[k] = v end
+	end
+	return z
+end
+local function applyNoRecoil(fo)
+	local d = fo and fo._data
+	if not (d and type(d.recoil) == "table") then return end
+	if not rawget(d, "_devinRecoil") then
+		rawset(d, "_devinRecoil", d.recoil)
+		d.recoil = zeroRecoilData(d.recoil)
+		pcall(function() fo:updateRecoilStats() end)
+	end
+end
+local function clearNoRecoil(fo)
+	local d = fo and fo._data
+	if d and rawget(d, "_devinRecoil") then
+		d.recoil = rawget(d, "_devinRecoil")
+		rawset(d, "_devinRecoil", nil)
+		pcall(function() fo:updateRecoilStats() end)
+	end
 end
 
 -- ===== config save/load (fixed version of lib's buggy impl) =====
@@ -214,7 +245,7 @@ SL:Toggle({ Title = "silent aim", Flag = "SA" }):Keybind({ Title = "Silent", Fla
 SL:Slider({ Title = "cone", Flag = "SACone", Symbol = "d", Default = 90, Min = 5, Max = 180, Decimals = 1 })
 SL:Slider({ Title = "range", Flag = "SARange", Symbol = "", Default = 2500, Min = 200, Max = 5000, Decimals = 1 })
 local MD = TC:Section("mods", "Left")
-MD:Toggle({ Title = "no recoil + spread", Flag = "NR" })
+MD:Toggle({ Title = "no recoil", Flag = "NR" })
 MD:Toggle({ Title = "engine aimbot (locks)", Flag = "AIB" })
 MD:Toggle({ Title = "bigger hitboxes", Flag = "HB" })
 MD:Toggle({ Title = "bullet paths", Flag = "BP" })
@@ -256,6 +287,7 @@ local function doUnload()
 	SA.on = false
 	HDI.playerHitCheck = origPHC
 	if AI then AI.setActive(false) AI.locked = false AI.keyDown = false end
+	pcall(function() if WI then local fo = WI.getFirearmObject() if fo then clearNoRecoil(fo) end end end)
 	if MS then
 		if MS.esp.state then MS.esp.state = false MS.esp.event:Fire() end
 		MS.hitbox.state = false MS.showBullets.state = false
@@ -322,9 +354,13 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 		fovCircle.Color = typeof(F.FOVC) == "Color3" and F.FOVC or Color3.new(1, 1, 1)
 	end
 	if AI then
-		if F.NR and not AI.locked then AI.locked = true end
 		local kb = F.AIB == true
 		if AI.keyDown ~= kb then AI.keyDown = kb end
+	end
+	local okfo, fo = pcall(function() return WI and WI.getFirearmObject() end)
+	fo = okfo and fo or nil
+	if fo then
+		if F.NR then pcall(applyNoRecoil, fo) else pcall(clearNoRecoil, fo) end
 	end
 	-- custom esp
 	-- custom esp (bots included unless players only is on)
