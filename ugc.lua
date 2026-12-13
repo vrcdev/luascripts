@@ -252,7 +252,6 @@ SL:Slider({ Title = "range", Flag = "SARange", Symbol = "", Default = 2500, Min 
 local MD = TC:Section("mods", "Left")
 MD:Toggle({ Title = "no recoil", Flag = "NR" })
 MD:Toggle({ Title = "engine aimbot (locks)", Flag = "AIB" })
-MD:Toggle({ Title = "bigger hitboxes", Flag = "HB" })
 MD:Toggle({ Title = "bullet paths", Flag = "BP" })
 local VS = TC:Section("visual", "Right")
 VS:Toggle({ Title = "esp wallhack", Flag = "ESP" }):Keybind({ Title = "ESP", Flag = "ESPB", Key = Enum.KeyCode.V, StateType = "Toggle" })
@@ -284,7 +283,8 @@ local function doUnload()
 	pcall(function() if WI then local fo = WI.getFirearmObject() if fo then clearNoRecoil(fo) end end end)
 	if MS then
 		if MS.esp.state then MS.esp.state = false MS.esp.event:Fire() end
-		MS.hitbox.state = false MS.showBullets.state = false
+		if MS.hitbox.state then MS.hitbox.state = false end
+		MS.showBullets.state = false
 	end
 	pcall(espClear)
 	pcall(function() if fovCircle then fovCircle:Remove() end end)
@@ -398,8 +398,6 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 	end
 	espHideFrom(ei + 1)
 	if MS then
-		local hb = F.HB == true
-		if MS.hitbox.state ~= hb then MS.hitbox.state = hb end
 		local bp = F.BP == true
 		if MS.showBullets.state ~= bp then MS.showBullets.state = bp end
 	end
