@@ -245,7 +245,7 @@ local function espClear()
 end
 
 -- ===== UI =====
-local fovCircle
+local fovCircle, targetLine
 local Window = Library.Window("ugc | devin", Vector2.new(500, 560))
 Window.Watermark("ugc | devin build")
 local TC = Window:Tab("combat")
@@ -262,6 +262,7 @@ local VS = TC:Section("visual", "Right")
 VS:Toggle({ Title = "esp wallhack", Flag = "ESP" }):Keybind({ Title = "ESP", Flag = "ESPB", Key = Enum.KeyCode.V, StateType = "Toggle" })
 VS:Toggle({ Title = "players only", Flag = "ESPPO" })
 VS:Toggle({ Title = "fov circle", Flag = "FOV" }):Colorpicker({ Title = "fov color", Flag = "FOVC", Color = Color3.fromRGB(255, 255, 255) })
+VS:Toggle({ Title = "target line", Flag = "TL" }):Colorpicker({ Title = "line color", Flag = "TLC", Color = Color3.fromRGB(255, 60, 60) })
 
 local TP = Window:Tab("probes")
 local PB = TP:Section("hit validation", "Left")
@@ -292,7 +293,7 @@ local function doUnload()
 		MS.showBullets.state = false
 	end
 	pcall(espClear)
-	pcall(function() if fovCircle then fovCircle:Remove() end end)
+	pcall(function() if fovCircle then fovCircle:Remove() end if targetLine then targetLine:Remove() end end)
 	pcall(function() if syncConn then syncConn:Disconnect() end end)
 	pcall(function() game:GetService("RunService"):UnbindFromRenderStep("devin_cursor") end)
 	pcall(function() game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.Default end)
@@ -323,6 +324,10 @@ fovCircle.NumSides = 64
 fovCircle.Filled = false
 fovCircle.Transparency = 1
 
+targetLine = Drawing.new("Line")
+targetLine.Thickness = 1.5
+targetLine.Transparency = 1
+
 -- unlock os cursor while menu open; hand lock back to camera when it closes
 local menuWasOpen = false
 game:GetService("RunService"):BindToRenderStep("devin_cursor", Enum.RenderPriority.Last.Value, function()
@@ -351,6 +356,17 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 		fovCircle.Radius = (vp.Y / 2) * (math.tan(rad) / math.tan(hfov))
 		fovCircle.Position = Vector2.new(vp.X / 2, vp.Y / 2)
 		fovCircle.Color = typeof(F.FOVC) == "Color3" and F.FOVC or Color3.new(1, 1, 1)
+	end
+	-- target line: screen center -> predicted aim point
+	targetLine.Visible = false
+	if F.TL and SA.on and SA.target then
+		local tp, tvis = cam:WorldToViewportPoint(SA.target.pred)
+		if tvis then
+			targetLine.From = Vector2.new(vp.X / 2, vp.Y / 2)
+			targetLine.To = Vector2.new(tp.X, tp.Y)
+			targetLine.Color = typeof(F.TLC) == "Color3" and F.TLC or Color3.new(1, 0.2, 0.2)
+			targetLine.Visible = true
+		end
 	end
 	if AI then
 		local kb = F.AIB == true
