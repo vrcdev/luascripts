@@ -103,6 +103,10 @@ end))
 
 local origPHC = HDI.playerHitCheck
 HDI.playerHitCheck = function(u8, p18)
+	if F.WB and p18._penetrationDepth then
+		p18._penetrationDepth = 1e9
+		p18._noPenetration = false
+	end
 	if SA.on and SA.target and p18._prevPosition and p18._position and p18._origin then
 		if (p18._prevPosition - p18._origin).Magnitude < 60 then
 			local seg = (p18._position - p18._prevPosition).Magnitude
@@ -253,6 +257,7 @@ local MD = TC:Section("mods", "Left")
 MD:Toggle({ Title = "no recoil", Flag = "NR" })
 MD:Toggle({ Title = "engine aimbot (locks)", Flag = "AIB" })
 MD:Toggle({ Title = "bullet paths", Flag = "BP" })
+MD:Toggle({ Title = "wallbang", Flag = "WB" })
 local VS = TC:Section("visual", "Right")
 VS:Toggle({ Title = "esp wallhack", Flag = "ESP" }):Keybind({ Title = "ESP", Flag = "ESPB", Key = Enum.KeyCode.V, StateType = "Toggle" })
 VS:Toggle({ Title = "players only", Flag = "ESPPO" })
