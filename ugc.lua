@@ -107,11 +107,18 @@ HDI.playerHitCheck = function(u8, p18)
 		p18._penetrationDepth = 1e9
 		p18._noPenetration = false
 	end
-	if SA.on and SA.target and p18._prevPosition and p18._position and p18._origin then
-		if (p18._prevPosition - p18._origin).Magnitude < 60 then
-			local seg = (p18._position - p18._prevPosition).Magnitude
-			p18._position = p18._prevPosition + (SA.target.pred - p18._prevPosition).Unit * seg
-		end
+	if SA.on and SA.target and p18._position and p18._prevPosition then
+		-- bullet tp: park the step segment across the target so the engine's own
+		-- segment-distance + bodypart checks register a real hit this frame
+		local tgt = SA.target.pred
+		local vel = p18._velocity
+		local dir = (vel and vel.Magnitude > 1e-6) and vel.Unit or (tgt - p18._prevPosition).Unit
+		p18._prevPosition = tgt - dir * 4
+		p18._position = tgt + dir * 4
+		-- drop any queued wall/static hit so the sim doesn't die on geometry first
+		p18._staticHit = nil
+		p18._staticHitIn = nil
+		p18._horizon = 1e9
 	end
 	return origPHC(u8, p18)
 end
