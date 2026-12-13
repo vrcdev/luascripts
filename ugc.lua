@@ -173,37 +173,6 @@ function ac.granted()
 	return table.concat(o, " ")
 end
 
--- ===== custom ESP (pure Drawing, no engine state touched) =====
-local espPool = {}
-local function espObj(i)
-	local d = espPool[i]
-	if not d then
-		d = {
-			box = Drawing.new("Square"), name = Drawing.new("Text"),
-			hp = Drawing.new("Square"), hpBg = Drawing.new("Square"),
-		}
-		d.box.Thickness = 1.5; d.box.Filled = false
-		d.name.Size = 13; d.name.Center = true; d.name.Outline = true; d.name.Font = Drawing.Fonts.Plex
-		d.hp.Filled = true; d.hpBg.Filled = true
-		d.hpBg.Color = Color3.fromRGB(30, 30, 30)
-		espPool[i] = d
-	end
-	return d
-end
-local function espHideFrom(i)
-	for j = i, #espPool do
-		local d = espPool[j]
-		d.box.Visible = false; d.name.Visible = false
-		d.hp.Visible = false; d.hpBg.Visible = false
-	end
-end
-local function espClear()
-	for _, d in ipairs(espPool) do
-		d.box:Remove(); d.name:Remove(); d.hp:Remove(); d.hpBg:Remove()
-	end
-	espPool = {}
-end
-
 -- ===== UI =====
 local fovCircle
 local Window = Library.Window("ugc | devin", Vector2.new(500, 560))
@@ -256,8 +225,7 @@ local function doUnload()
 	SA.on = false
 	HDI.playerHitCheck = origPHC
 	if AI then AI.setActive(false) AI.locked = false AI.keyDown = false end
-	if MS then MS.hitbox.state = false MS.showBullets.state = false end
-	pcall(espClear)
+	if MS then MS.esp.state = false MS.esp.event:Fire() MS.hitbox.state = false MS.showBullets.state = false end
 	pcall(function() if fovCircle then fovCircle:Remove() end end)
 	pcall(function() if syncConn then syncConn:Disconnect() end end)
 	pcall(function() game:GetService("RunService"):UnbindFromRenderStep("devin_cursor") end)
@@ -324,46 +292,16 @@ syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 		if AI.keyDown ~= kb then AI.keyDown = kb end
 	end
 	-- custom esp
-	local espOn = F.ESP and F.ESPB or false
-	local ei = 0
-	if espOn and RI then
-		local vp2 = cam.ViewportSize
-		local pps = (vp2.Y / 2) / math.tan(math.rad(cam.FieldOfView / 2))
-		RI.operateOnAllEntries(function(e)
-			local tpo = e._thirdPersonObject
-			local rp = tpo and tpo.rootPart
-			if not (rp and rp.Parent) then return end
-			if e._loadTest or (e._health and e._health <= 0) or e._ghost then return end
-			if F.ESPPO and not e._player then return end
-			local sp, vis = cam:WorldToViewportPoint(rp.Position)
-			if not vis or sp.Z < 1 then return end
-			ei = ei + 1
-			local d = espObj(ei)
-			local dist = sp.Z
-			local h = math.clamp(4.8 * pps / dist, 10, vp2.Y * 0.9)
-			local w = h * 0.55
-			local friendly = TI and pcall(function() return TI.isPlayerFriendly(e._player) end) and TI.isPlayerFriendly(e._player) or false
-			local col = friendly and Color3.fromRGB(80, 220, 80) or Color3.fromRGB(230, 60, 60)
-			d.box.Size = Vector2.new(w, h)
-			d.box.Position = Vector2.new(sp.X - w / 2, sp.Y - h / 2)
-			d.box.Color = col; d.box.Visible = true
-			local nm = (e._player and e._player.Name) or "entity"
-			d.name.Text = nm .. " [" .. math.floor(dist) .. "]"
-			d.name.Position = Vector2.new(sp.X, sp.Y - h / 2 - 14)
-			d.name.Color = col; d.name.Visible = true
-			local hp = math.clamp((e._health or 100) / 100, 0, 1)
-			d.hpBg.Size = Vector2.new(3, h); d.hpBg.Position = Vector2.new(sp.X - w / 2 - 5, sp.Y - h / 2)
-			d.hpBg.Visible = true
-			d.hp.Size = Vector2.new(3, h * hp); d.hp.Position = Vector2.new(sp.X - w / 2 - 5, sp.Y + h / 2 - h * hp)
-			d.hp.Color = Color3.fromRGB(255 - 200 * hp, 60 + 160 * hp, 40); d.hp.Visible = true
-		end)
-	end
-	espHideFrom(ei + 1)
 	if MS then
 		local hb = F.HB == true
 		if MS.hitbox.state ~= hb then MS.hitbox.state = hb end
 		local bp = F.BP == true
 		if MS.showBullets.state ~= bp then MS.showBullets.state = bp end
+		if MS.esp.state ~= (F.ESP and F.ESPB or false) or MS.esp.playersOnly ~= (F.ESPPO or false) then
+			MS.esp.state = (F.ESP and F.ESPB) or false
+			MS.esp.playersOnly = F.ESPPO or false
+			MS.esp.event:Fire()
+		end
 	end
 end)
 print("[devin] ugc cheat + abyss loaded")
