@@ -18,7 +18,7 @@ for _, t in ipairs(getgc(true)) do
 	end
 end
 pcall(function() _G.ugcConn:Disconnect() end)
-pcall(function() game:GetService("RunService"):UnbindRenderStep("devin_cursor") end)
+pcall(function() game:GetService("RunService"):UnbindFromRenderStep("devin_cursor") end)
 pcall(cleardrawcache)
 
 -- ===== library =====
@@ -230,7 +230,7 @@ local function doUnload()
 	for fa, d in pairs(rfCache) do pcall(function() fa._fireDelay = d end) end
 	pcall(function() if fovCircle then fovCircle:Remove() end end)
 	pcall(function() if syncConn then syncConn:Disconnect() end end)
-	pcall(function() game:GetService("RunService"):UnbindRenderStep("devin_cursor") end)
+	pcall(function() game:GetService("RunService"):UnbindFromRenderStep("devin_cursor") end)
 	pcall(function() game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.Default end)
 	if F.CFGA then pcall(function() cfgSave(F.CFG or "1") end) end
 	pcall(function() Library.SelfDestruct() end)
