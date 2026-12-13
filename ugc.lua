@@ -34,17 +34,20 @@ local HttpS = game:GetService("HttpService")
 local RS = game:GetService("ReplicatedStorage")
 local Remote = RS.Network.RemoteEvent
 local Unrel = RS.Network.UnreliableRemoteEvent
-local RF = game:GetService("ReplicatedFirst").Modules
-local M = {}
-for _, c in ipairs(RF:GetDescendants()) do if c:IsA("ModuleScript") then M[c.Name] = c end end
-local function req(n) local ok, r = pcall(require, M[n]); return ok and r end
-local MS = req("MenuAdminStates")
-local AI = req("AimbotInterface")
-local AC = req("AdminCheats")
-local TI = req("TeamsInterfaceClient")
-local HDI = req("HitDetectionInterface")
-local RI = req("ReplicationInterface")
-local CamI = req("CameraInterface")
+-- resolve engine module tables via GC field signatures (no require -> no module-access telemetry)
+local MS, AI, AC, TI, HDI, RI, CamI
+for _, t in ipairs(getgc(true)) do
+	if type(t) == "table" then
+		if not MS and type(rawget(t, "esp")) == "table" and rawget(t, "hitbox") and rawget(t, "showBullets") then MS = t end
+		if not AI and rawget(t, "setActive") and rawget(t, "currentBulletSpeed") ~= nil then AI = t end
+		if not AC and rawget(t, "NAMES") and rawget(t, "has") then AC = t end
+		if not TI and rawget(t, "isPlayerFriendly") then TI = t end
+		if not HDI and rawget(t, "playerHitCheck") then HDI = t end
+		if not RI and rawget(t, "operateOnAllEntries") then RI = t end
+		if not CamI and rawget(t, "getCameraObject") then CamI = t end
+	end
+end
+print("[devin] modules:", tostring(MS ~= nil), tostring(AI ~= nil), tostring(AC ~= nil), tostring(TI ~= nil), tostring(HDI ~= nil), tostring(RI ~= nil), tostring(CamI ~= nil))
 
 local F = Library.Flags
 local SA = { on = false, cone = 90, range = 2500, target = nil, prevAng = 0 }
