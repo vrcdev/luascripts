@@ -266,7 +266,7 @@ game:GetService("RunService"):BindToRenderStep("devin_cursor", Enum.RenderPriori
 		game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.Default
 		menuWasOpen = true
 	elseif menuWasOpen then
-		game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.LockedCenter
+		game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.LockCenter
 		menuWasOpen = false
 	end
 end)
