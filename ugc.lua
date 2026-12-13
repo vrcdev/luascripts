@@ -9,7 +9,9 @@ iswindowactive = iswindowactive or function() return true end
 -- ===== library =====
 local SRC = game:HttpGet("https://raw.githubusercontent.com/Eazvy/UILibs/main/Librarys/Abyss/Example")
 local cuti = SRC:find("-- // Docs")
+pcall(function() _G.ugcLib.SelfDestruct() end)
 local Library = loadstring(SRC:sub(1, cuti - 1) .. "\nreturn Library\n")()
+_G.ugcLib = Library
 
 -- ===== engine modules =====
 local plr = game:GetService("Players").LocalPlayer
@@ -137,7 +139,7 @@ MD:Toggle({ Title = "bullet paths", Flag = "BP" })
 local VS = TC:Section("visual", "Right")
 VS:Toggle({ Title = "esp wallhack", Flag = "ESP" }):Keybind({ Title = "ESP", Flag = "ESPB", Key = Enum.KeyCode.V, StateType = "Toggle" })
 VS:Toggle({ Title = "players only", Flag = "ESPPO" })
-VS:Toggle({ Title = "fov circle", Flag = "FOV" }):Colorpicker({ Title = "fov color", Flag = "FOVC", Default = Color3.fromRGB(255, 255, 255) })
+VS:Toggle({ Title = "fov circle", Flag = "FOV" }):Colorpicker({ Title = "fov color", Flag = "FOVC", Color = Color3.fromRGB(255, 255, 255) })
 
 local TP = Window:Tab("probes")
 local PB = TP:Section("hit validation", "Left")
@@ -155,15 +157,21 @@ PA:Keybind({ Title = "teleport +300y", Flag = "PK6", Key = Enum.KeyCode.J, State
 	local rp = ch and (ch:FindFirstChild("RootPart") or ch:FindFirstChild("HumanoidRootPart"))
 	if rp then ac.tp(rp.Position.X, rp.Position.Y + 300, rp.Position.Z) end
 end })
-local PU = TP:Section("panic", "Left")
-PU:Keybind({ Title = "UNLOAD", Flag = "PKU", Key = Enum.KeyCode.Delete, StateType = "Toggle", Callback = function()
+local syncConn
+local function doUnload()
 	SA.on = false
 	HDI.playerHitCheck = origPHC
-	if AI then AI.setActive(false) AI.locked = false end
+	if AI then AI.setActive(false) AI.locked = false AI.keyDown = false end
 	if MS then MS.esp.state = false MS.esp.event:Fire() MS.hitbox.state = false MS.showBullets.state = false end
 	pcall(function() if fovCircle then fovCircle:Remove() end end)
+	pcall(function() if syncConn then syncConn:Disconnect() end end)
+	pcall(function() game:GetService("RunService"):UnbindRenderStep("devin_cursor") end)
+	pcall(function() game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.Default end)
 	pcall(function() Library.SelfDestruct() end)
-end })
+end
+local PU = TP:Section("panic", "Left")
+PU:Keybind({ Title = "UNLOAD (del)", Flag = "PKU", Key = Enum.KeyCode.Delete, StateType = "Toggle", Callback = doUnload })
+PU:Keybind({ Title = "UNLOAD (end)", Flag = "PKU2", Key = Enum.KeyCode.End, StateType = "Toggle", Callback = doUnload })
 
 Window.ToggleAnime(false)
 Window:SwitchTab(TC)
@@ -176,8 +184,20 @@ fovCircle.NumSides = 64
 fovCircle.Filled = false
 fovCircle.Transparency = 1
 
+-- unlock os cursor while menu open; hand lock back to camera when it closes
+local menuWasOpen = false
+game:GetService("RunService"):BindToRenderStep("devin_cursor", Enum.RenderPriority.Last.Value, function()
+	if Library.WindowVisible then
+		game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.Default
+		menuWasOpen = true
+	elseif menuWasOpen then
+		game:GetService("UserInputService").MouseBehavior = Enum.MouseBehavior.LockedCenter
+		menuWasOpen = false
+	end
+end)
+
 -- ===== flag sync + target scan =====
-game:GetService("RunService").RenderStepped:Connect(function()
+syncConn = game:GetService("RunService").RenderStepped:Connect(function()
 	SA.on = F.SA and F.SAB or false
 	SA.cone = F.SACone or 90
 	SA.range = F.SARange or 2500
